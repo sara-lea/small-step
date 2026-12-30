@@ -13,6 +13,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 Vazirmatn,Tahoma,sans-serif}
 main{max-width:520px;margin:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 90px}
+details{border-bottom:1px solid var(--line);padding:6px 0}summary{cursor:pointer}
 h2{font-size:1.05rem;margin:22px 0 6px}
 input,select,textarea{font:inherit;width:100%;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px}
 input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--acc)}
@@ -37,7 +38,7 @@ const DEF=[{id:'med',name:'دارو طبق نسخه'},{id:'cal',name:'دیدن �
 const STUCK={'مبهم بود':'فقط بنویس اولین حرکت دستت چیست.','بزرگ بود':'قدم را نصف کن؛ چیزی که دو دقیقه طول بکشد.','حواسم پرت شد':'گوشی را دورتر بگذار و ایده را در «ایده‌ها» بنویس.','خسته بودم':'دو دقیقه کافی است. توقف بعدش هم قبول است.'};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const fa=n=>n.toLocaleString('fa-IR');
-let today=iso(new Date()),K='day-'+today,S={},tab='today',end=0,msg='';
+let today=iso(new Date()),K='day-'+today,S={},tab='today',end=0,msg='',filter='',q='',byTag=false,openId='';
 try{S=JSON.parse(localStorage.getItem('qk'))||{}}catch(e){}
 const save=()=>{try{localStorage.setItem('qk',JSON.stringify(S))}catch(e){alertText('ذخیره نشد؛ از تنظیمات خروجی بگیر.')}};
 function alertText(t){msg=t}
@@ -54,14 +55,29 @@ const h2=t=>el('h2',{textContent:t});
 const mut=t=>el('div',{className:'mut',textContent:t});
 const chk=(on,fn,label)=>el('input',{type:'checkbox',checked:!!on,ariaLabel:label,onchange:e=>{fn(e.target.checked);save();render()}});
 function chips(label,key,names){const p=day().p||{};return el('div',{className:'row chips'},el('b',{textContent:label}),...names.map((t,i)=>btn(t,()=>{day().p={...p,[key]:p[key]===i?null:i};save();render()},p[key]===i?'on':'')))}
-function adder(ph,label,fn){const i=el('input',{placeholder:ph});const go=()=>{const v=i.value.trim();if(v){fn(v);save();render()}};i.onkeydown=e=>{if(e.key==='Enter')go()};return el('div',{className:'row'},i,btn(label,go,'main'))}
-function steps(){const d=day();if(!d.steps)d.steps=d.step?[{t:d.step,done:!!d.done}]:[];return d.steps}
+const drafts={};
+const keep=(key,props)=>el('input',{...props,value:drafts[key]||'',oninput:e=>drafts[key]=e.target.value});
+function adder(ph,label,fn,key=ph){const i=keep(key,{placeholder:ph});const go=()=>{const v=i.value.trim();if(v){delete drafts[key];fn(v);save();render()}};i.onkeydown=e=>{if(e.key==='Enter')go()};return el('div',{className:'row'},i,btn(label,go,'main'))}
 const timeText=()=>{const s=Math.max(0,Math.round((end-Date.now())/1000));return fa(Math.floor(s/60))+':'+fa(s%60).padStart(2,'۰')};
-function taskView(){const d=day(),list=steps(),out=[h2('کار امروز')];
-const t=el('input',{value:d.task||'',placeholder:'فقط یک کار',ariaLabel:'کار امروز',oninput:e=>{d.task=e.target.value;save()}});out.push(t);
-if(!d.task&&!list.length){const prev=dayKeys().filter(k=>k<K&&S[k].task).pop();if(prev){const x=S[prev];const open=(x.steps||[]).filter(s=>!s.done);if(open.length||(!x.steps&&!x.done))out.push(btn('ادامه‌ی: '+x.task,()=>{d.task=x.task;d.steps=open.length?open.map(s=>({...s})):x.step?[{t:x.step,done:false}]:[];save();render()}))}}
-list.forEach(s=>out.push(el('div',{className:'row'},chk(s.done,v=>s.done=v,s.t),el('span',{className:'grow'+(s.done?' done':''),textContent:s.t}),!s.done&&btn('حذف',()=>{list.splice(list.indexOf(s),1);save();render()}))));
-if(!list.some(s=>!s.done))out.push(adder(list.length?'قدم بعدی چیست؟':'کوچک‌ترین قدم اول چیست؟','ثبت',v=>list.push({t:v,done:false})));
+const PRI=['مهم','معمولی','بعداً','ایده'];
+const taskKeys=()=>Object.keys(S).filter(k=>k.startsWith('idea-')&&S[k]).sort();
+const pri=x=>x.pri??1;
+function norm(){taskKeys().forEach(k=>{const x=S[k];if(x.pri!=null&&typeof x.pri!=='number'){const i=PRI.indexOf(x.pri);x.pri=i<0?1:i}if(x.cat&&x.tag===undefined)x.tag=x.cat})}
+norm();
+const stepsOf=x=>x.steps||(x.steps=x.step?[{t:x.step,done:false}]:[]);
+const openKeys=()=>taskKeys().filter(k=>!S[k].done).sort((a,b)=>pri(S[a])-pri(S[b]));
+const start=k=>{cfg().cur=k;save();tab='today';render();scrollTo(0,0)};
+const newTask=(text,p=1,tag='')=>{const k='idea-'+Date.now();S[k]={text,pri:p,tag};return k};
+if(!cfg().v2){const last=dayKeys().filter(k=>S[k].task).pop();if(last){const d=S[last],st=(d.steps||(d.step?[{t:d.step,done:!!d.done}]:[])).map(s=>({...s}));if(st.some(s=>!s.done)||(!st.length&&!d.done)){const k='idea-'+Date.now();S[k]={text:d.task,pri:0,steps:st};cfg().cur=k}}cfg().v2=1;save()}
+function finish(k){S[k].done=today;if(cfg().cur===k)cfg().cur=null;msg='«'+S[k].text+'» تمام شد. کار بعدی را انتخاب کن.';save();render()}
+function taskView(){const d=day(),k=cfg().cur,x=S[k],out=[h2('کار فعلی')];
+if(!x||x.done){const next=openKeys().filter(i=>pri(S[i])<3).slice(0,3);
+out.push(...next.map(i=>el('div',{className:'row'},el('span',{className:'grow',textContent:S[i].text}),el('span',{className:'mut',textContent:PRI[pri(S[i])]}),btn('شروع',()=>start(i)))),adder('کار تازه','شروع',v=>cfg().cur=newTask(v)));return out}
+const list=stepsOf(x),cur=list.findIndex(s=>!s.done);
+out.push(el('b',{textContent:x.text}),mut(!list.length?'اولین قدم را بنویس.':cur<0?'همه‌ی قدم‌ها انجام شد. قدم دیگری هست؟':'قدم '+fa(cur+1)+' از '+fa(list.length)));
+list.forEach((s,i)=>out.push(el('div',{className:'row'},chk(s.done,v=>s.done=v,s.t),el('span',{className:'grow'+(s.done?' done':''),textContent:(i===cur?'◀ ':'')+s.t}),!s.done&&btn('حذف',()=>{list.splice(i,1);save();render()}))));
+out.push(adder('افزودن قدم','افزودن',v=>list.push({t:v,done:false})));
+out.push(el('div',{className:'row'},btn('کار تمام شد',()=>finish(k),'main'),btn('کار دیگر',()=>{cfg().cur=null;save();render()})));
 out.push(el('div',{className:'row'},end?el('b',{id:'time',textContent:timeText()}):null,end?btn('توقف تایمر',()=>{end=0;render()}):btn('تایمر ۵ دقیقه',()=>{end=Date.now()+3e5;msg='';render()}),btn('گیر کردم',()=>{d.help=!d.help;render()})));
 if(d.help){out.push(el('div',{className:'row chips'},...Object.keys(STUCK).map(r=>btn(r,()=>{d.stuck=r;save();render()},d.stuck===r?'on':''))));if(STUCK[d.stuck])out.push(el('div',{textContent:STUCK[d.stuck]}))}
 return out}
@@ -72,27 +88,61 @@ const low=en(v=>v===0),ok=en(v=>v>0),out=[h2('۷ روز اخیر'),el('div',{tex
 if(low.length>1&&ok.length>1)out.push(el('div',{textContent:'میانگین انرژی با خواب کم: '+fa(+avg(low).toFixed(1))+'، با خواب بیشتر: '+fa(+avg(ok).toFixed(1))}),mut('این فقط مشاهده است، نه نتیجه‌ی قطعی.'));
 else out.push(mut('برای مقایسه‌ی خواب و انرژی، دست‌کم دو روز از هر حالت لازم است.'));
 const c={};ds.forEach(d=>{if(d.stuck)c[d.stuck]=(c[d.stuck]||0)+1});const top=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];if(top)out.push(el('div',{textContent:'بیشترین دلیل گیر کردن: '+top}));return out}
+const HINT=['شروع کوچک: آسان‌ترین کاری که هر روز شدنی است','ساختن روال: زمان و جای ثابت','تثبیت: برنامه برای روزهای سخت'];
+function programs(){const out=[h2('برنامه‌های من')];
+Object.keys(S).filter(k=>k.startsWith('prog-')&&S[k]).sort().forEach(k=>{const p=S[k];
+const wk=Math.max(1,Math.floor((new Date(today+'T12:00')-new Date(p.start+'T12:00'))/6048e5)+1),now=Math.min(p.stages.length-1,Math.floor((Math.min(wk,p.weeks)-1)*p.stages.length/p.weeks));
+const field=(v,ph,fn)=>el('input',{value:v,placeholder:ph,ariaLabel:ph,oninput:e=>{fn(e.target.value);save()}});
+const del=btn('حذف برنامه',()=>{if(del.textContent==='حذف برنامه'){del.textContent='مطمئنی؟';return}delete S[k];save();render()});
+out.push(el('details',{open:openId===k,ontoggle:e=>{if(e.target.open)openId=k;else if(openId===k)openId=''}},
+el('summary',{textContent:(p.name||'برنامه‌ی بی‌نام')+(wk>p.weeks?' (مدت تمام شد)':' (هفته‌ی '+fa(wk)+' از '+fa(p.weeks)+')')}),
+mut('اسم'),field(p.name,'مثلاً زبان',v=>p.name=v),
+mut('هدف: تا پایان برنامه چه کاری را می‌توانی انجام دهی؟'),field(p.goal,'یک جمله‌ی مشخص',v=>p.goal=v),
+mut('مدت (هفته)'),el('input',{type:'number',min:1,max:52,value:p.weeks,onchange:e=>{p.weeks=Math.min(52,Math.max(1,Math.round(+e.target.value)||6));save();render()}}),
+...p.stages.flatMap((s,i)=>[mut((i===now?'● ':'')+'مرحله‌ی '+fa(i+1)),field(s,HINT[i],v=>p.stages[i]=v)]),
+mut('کار مرحله‌ی فعلی (به «کارها» می‌رود)'),adder('مثلاً ۱۰ دقیقه تمرین','افزودن',v=>{newTask(v,1,(p.name||'برنامه').trim());msg='به «کارها» اضافه شد.'},k),
+del))});
+out.push(btn('برنامه‌ی تازه',()=>{const k='prog-'+Date.now();S[k]={name:'',goal:'',weeks:6,start:today,stages:['','','']};openId=k;save();render()},'main'));
+return out}
 const views={
 today(){const d=day(),w=week(),stage=Math.floor((w-1)/2);
 const head=el('header',{},el('div',{textContent:'هفته‌ی '+fa(w)+' از ۱۲: '+PLAN[stage][1]}),el('div',{className:'dots'},...PLAN.map((p,i)=>el('i',{className:i<=stage?'on':''}))),mut(new Date().toLocaleDateString('fa-IR',{weekday:'long',month:'long',day:'numeric'})));
 head.onclick=()=>{tab='plan';render()};head.tabIndex=0;head.role='button';
 return[head,h2('الگوی امروز'),chips('خواب','sl',['کم','متوسط','خوب']),chips('حرکت','mv',['نه','کمی','بله']),chips('انرژی','en',['۱','۲','۳','۴','۵']),
 h2('کارهای روزمره'),...habits().map(h=>el('label',{className:'row'},chk((d.h||{})[h.id],v=>d.h={...d.h,[h.id]:v},h.name),el('span',{className:'grow',textContent:h.name}),h.cue?el('span',{className:'mut',textContent:h.cue}):null)),...taskView()]},
-ideas(){const keys=Object.keys(S).filter(k=>k.startsWith('idea-')).sort().reverse();
-return[h2('پارکینگ ایده‌ها'),adder('ایده‌ای که در ذهنت است','ثبت',v=>S['idea-'+Date.now()]={text:v}),...keys.map(k=>{const del=btn('حذف',()=>{if(del.textContent==='حذف'){del.textContent='مطمئنی؟';return}delete S[k];save();render()});return el('div',{className:'row'},el('span',{className:'grow',textContent:S[k].text||''}),btn('کار امروز',()=>{const d=day();d.task=S[k].text;d.steps=S[k].step?[{t:S[k].step,done:false}]:[];save();tab='today';render()}),del)})]},
-plan(){const stage=Math.floor((week()-1)/2);return[...PLAN.flatMap((p,i)=>[h2((i===stage?'● ':'')+'هفته‌ی '+p[0]+': '+p[1]),mut(p[2]),i===stage?el('textarea',{rows:2,placeholder:'یادداشت این مرحله',value:(S.plan||{})['n'+i]||'',oninput:e=>{S.plan={...S.plan,['n'+i]:e.target.value};save()}}):null]),...summary()]},
+tasks(){const all=openKeys(),tags=[...new Set(all.map(k=>S[k].tag).filter(Boolean))];if(!tags.includes(filter))filter='';
+const text=keep('text',{placeholder:'کار یا ایده‌ی تازه'}),tag=keep('tag',{placeholder:'تگ (اختیاری)'});
+const sel=(v,fn)=>{const s=el('select',{ariaLabel:'اولویت',onchange:e=>fn(+e.target.value)},...PRI.map((t,i)=>el('option',{value:i,textContent:t})));s.value=v;return s};
+let p=drafts.pri??1;const add=()=>{if(text.value.trim()){newTask(text.value.trim(),p,tag.value.trim());delete drafts.text;delete drafts.tag;delete drafts.pri;save();render()}};
+const item=k=>{const x=S[k],n=stepsOf(x);const del=btn('حذف',()=>{if(del.textContent==='حذف'){del.textContent='مطمئنی؟';return}delete S[k];save();render()});
+return el('details',{open:openId===k,ontoggle:e=>{if(e.target.open)openId=k;else if(openId===k)openId=''}},el('summary',{},x.text+' ',el('span',{className:'mut',textContent:(x.tag?'#'+x.tag+' ':'')+(n.length?fa(n.filter(s=>s.done).length)+' از '+fa(n.length)+' قدم':'')})),
+el('input',{value:x.text,ariaLabel:'اسم کار',onchange:e=>{const v=e.target.value.trim();if(v){x.text=v;save()}render()}}),
+el('div',{className:'row'},sel(pri(x),v=>{x.pri=v;save();render()}),el('input',{value:x.tag||'',placeholder:'تگ',onchange:e=>{x.tag=e.target.value.trim();save();render()}})),
+el('div',{className:'row'},btn('شروع',()=>start(k),'main'),btn('انجام شد',()=>finish(k)),del))};
+const done=taskKeys().filter(k=>S[k].done);
+const box=el('div');
+const list=()=>{const s=q.trim().replace(/^#/,'').toLowerCase();const ks=all.filter(k=>(!filter||S[k].tag===filter)&&(S[k].text+' '+(S[k].tag||'')).toLowerCase().includes(s));
+const groups=byTag?[...tags,''].map(t=>[t?'#'+t:'بدون تگ',ks.filter(k=>(S[k].tag||'')===t)]):PRI.map((n,i)=>[n,ks.filter(k=>pri(S[k])===i)]);
+box.replaceChildren(...groups.filter(g=>g[1].length).flatMap(([n,g])=>[h2(n+' ('+fa(g.length)+')'),...g.map(item)]),...(ks.length?[]:[mut('چیزی پیدا نشد.')]))};
+const find=el('input',{type:'search',value:q,placeholder:'جست‌وجو در کارها و تگ‌ها',oninput:e=>{q=e.target.value;list()}});
+list();
+return[h2('کارها'),text,tag,el('div',{className:'row'},sel(p,v=>p=drafts.pri=v),btn('ثبت',add,'main')),h2('پیدا کردن'),find,el('div',{className:'row chips'},btn('بر اساس اولویت',()=>{byTag=false;render()},byTag?'':'on'),btn('بر اساس تگ',()=>{byTag=true;render()},byTag?'on':'')),
+tags.length?el('div',{className:'row',style:'flex-wrap:wrap'},...['',...tags].map(t=>btn(t?'#'+t:'همه',()=>{filter=t;render()},t===filter?'on':''))):null,
+box,
+done.length?el('details',{},el('summary',{textContent:'انجام‌شده‌ها ('+fa(done.length)+')'}),...done.reverse().map(k=>el('div',{className:'row'},el('span',{className:'grow done',textContent:S[k].text}),btn('برگردان',()=>{delete S[k].done;save();render()})))):null]},
+plan(){const stage=Math.floor((week()-1)/2);return[...PLAN.flatMap((p,i)=>[h2((i===stage?'● ':'')+'هفته‌ی '+p[0]+': '+p[1]),mut(p[2]),i===stage?el('textarea',{rows:2,placeholder:'یادداشت این مرحله',value:(S.plan||{})['n'+i]||'',oninput:e=>{S.plan={...S.plan,['n'+i]:e.target.value};save()}}):null]),...programs(),...summary()]},
 settings(){const list=habits();
 const edit=(i,f,v)=>{cfg().habits=habits().map((h,j)=>j===i?{...h,[f]:v}:h);save()};
 const rows=list.map((h,i)=>{const del=btn('حذف',()=>{if(del.textContent==='حذف'){del.textContent='مطمئنی؟';return}setHabits(habits().filter((x,j)=>j!==i))});return el('div',{className:'row'},el('input',{value:h.name,ariaLabel:'اسم عادت',oninput:e=>edit(i,'name',e.target.value)}),el('input',{value:h.cue||'',placeholder:'زمان یا نشانه',style:'max-width:7.5em',oninput:e=>edit(i,'cue',e.target.value)}),del)});
-const name=el('input',{placeholder:'عادت جدید'}),cue=el('input',{placeholder:'بعد از چه کاری؟'});
+const name=keep('habit',{placeholder:'عادت جدید'}),cue=keep('cue',{placeholder:'بعد از چه کاری؟'});
 const out=el('textarea',{rows:4,readOnly:true,hidden:true});
-const file=el('input',{type:'file',accept:'.json,application/json',onchange:()=>file.files[0]&&file.files[0].text().then(t=>{try{const x=JSON.parse(t);if(!x||typeof x!=='object'||Array.isArray(x))throw 0;S={...S,...x};save();msg='اطلاعات وارد شد.'}catch(e){msg='این فایل خوانده نشد.'}render()})});
-return[h2('عادت‌ها'),mut('هر بار فقط یک عادت کوچک اضافه کن.'),...rows,name,cue,btn('افزودن عادت',()=>{if(name.value.trim())setHabits([...habits(),{id:'h'+Date.now(),name:name.value.trim(),cue:cue.value.trim()}])},'main'),
+const file=el('input',{type:'file',accept:'.json,application/json',onchange:()=>file.files[0]&&file.files[0].text().then(t=>{try{const x=JSON.parse(t);if(!x||typeof x!=='object'||Array.isArray(x))throw 0;S={...S,...x};norm();save();msg='اطلاعات وارد شد.'}catch(e){msg='این فایل خوانده نشد.'}render()})});
+return[h2('عادت‌ها'),mut('هر بار فقط یک عادت کوچک اضافه کن.'),...rows,name,cue,btn('افزودن عادت',()=>{if(name.value.trim()){delete drafts.habit;delete drafts.cue;setHabits([...habits(),{id:'h'+Date.now(),name:name.value.trim(),cue:cue.value.trim()}])}},'main'),
 h2('شروع برنامه'),el('input',{type:'date',value:cfg().start,onchange:e=>{if(e.target.value){cfg().start=e.target.value;save()}}}),
 h2('پشتیبان'),btn('دانلود فایل پشتیبان',()=>{out.value=JSON.stringify(S);out.hidden=false;const a=el('a',{href:URL.createObjectURL(new Blob([out.value],{type:'application/json'})),download:'small-step-'+today+'.json'});document.body.append(a);a.click();a.remove()}),out,mut('وارد کردن فایل پشتیبان:'),file]}
 };
 function render(){const y=scrollY;$('view').replaceChildren(...(msg?[mut(msg)]:[]),...views[tab]().filter(Boolean));
-$('nav').replaceChildren(...[['today','امروز'],['ideas','ایده‌ها'],['plan','برنامه'],['settings','تنظیمات']].map(([k,l])=>btn(l,()=>{tab=k;msg='';render();scrollTo(0,0)},k===tab?'on':'')));scrollTo(0,y)}
+$('nav').replaceChildren(...[['today','امروز'],['tasks','کارها'],['plan','برنامه'],['settings','تنظیمات']].map(([k,l])=>btn(l,()=>{tab=k;msg='';render();scrollTo(0,0)},k===tab?'on':'')));scrollTo(0,y)}
 setInterval(()=>{if(!end)return;if(Date.now()>=end){end=0;msg='زمان تمام شد. همین که شروع کردی مهم است.';if(navigator.vibrate)navigator.vibrate(300);render()}else if($('time'))$('time').textContent=timeText()},500);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&iso(new Date())!==today)location.reload()});
 render();
