@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Small Step</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1f7a5c">
+<meta name="claude:search" content="Small Step is a Persian mobile companion for practising planning skills. It has a daily check-in, a five-minute start timer, an idea parking lot and a twelve-week plan.">
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--ink:#1d2a24;--mut:#5f7068;--line:#d8e0da;--acc:#1f7a5c;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121815;--card:#1b2420;--ink:#e8efeb;--mut:#9fb0a7;--line:#2e3b35;--acc:#5cc9a1;--on:#0d1a14;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121815;--card:#1b2420;--ink:#e8efeb;--mut:#9fb0a7;--line:#2e3b35;--acc:#5cc9a1;--on:#0d1a14;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 Vazirmatn,Tahoma,sans-serif}
+main{max-width:520px;margin:auto;padding:12px 14px 90px}
+h1{font-size:1.3rem;margin:6px 0}h2{font-size:1rem;margin:0 0 6px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+label{display:block;color:var(--mut);font-size:.9rem;margin-top:8px}
+input,textarea,select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc);vertical-align:middle;margin-left:8px}
+button{font:inherit;border:0;border-radius:10px;padding:9px 16px;background:var(--acc);color:var(--on);cursor:pointer}
+button.q{background:transparent;color:var(--mut);border:1px solid var(--line)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;background:none;color:var(--mut);border-radius:0;padding:12px 0}
+nav button.on{color:var(--acc);font-weight:700}
+#time{font-size:2.6rem;text-align:center;font-weight:700}
+.row{display:flex;gap:8px;align-items:center}.mut{color:var(--mut);font-size:.85rem}
+</style>
+</head>
+<body>
+<main><h1 dir="ltr" style="text-align:right">Small Step</h1><div class="mut" id="state">در حال بارگذاری…</div><fieldset id="view" style="border:0;padding:0;margin:0;min-width:0" disabled></fieldset></main>
+<nav id="nav"></nav>
+<script>
+const $=id=>document.getElementById(id);
+const PLAN=[["۱–۲","شناخت الگو و پایه‌ها","خواب، حرکت، یک تقویم و یک دفتر"],["۳–۴","برنامه‌ریزی","فهرست روزانه‌ی کوتاه و اولویت‌بندی"],["۵–۶","شروع کار","قدم ۵ دقیقه‌ای و قانون «اگر… آنگاه…»"],["۷–۸","حواس‌پرتی","تایمر، تنظیم محیط، پارکینگ ایده‌ها"],["۹–۱۰","افکار بازدارنده","کار روی «من عقبم» و «یا عالی یا هیچ»"],["۱۱–۱۲","تثبیت","برنامه برای روزهای بد و لغزش"]];
+const d=new Date(),today='day-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let S={},col=null,tab='today',end=0,left=300;
+try{S=JSON.parse(localStorage.getItem('qk'))||{}}catch(e){}
+const cache=()=>{try{localStorage.setItem('qk',JSON.stringify(S))}catch(e){}};
+const fail=()=>$('state').textContent='ذخیره‌ی آنلاین انجام نشد؛ فعلاً فقط روی همین دستگاه است.';
+const queue={};
+function send(k){if(col)queue[k]=(queue[k]||Promise.resolve()).then(()=>S[k]?col.doc(k).set(S[k]):col.doc(k).delete()).catch(fail)}
+const timers={};
+function save(k,v){if(v)S[k]=v;else delete S[k];cache();clearTimeout(timers[k]);timers[k]=setTimeout(()=>send(k),600)}
+function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+const box=(title,...kids)=>el('section',{},el('h2',{textContent:title}),...kids);
+function field(k,name,label){const i=el('textarea',{rows:2,value:(S[k]||{})[name]||''});i.oninput=()=>save(k,{...S[k],[name]:i.value});return el('label',{},label,i)}
+function check(k,name,label){const i=el('input',{type:'checkbox',checked:!!(S[k]||{})[name]});i.onchange=()=>save(k,{...S[k],[name]:i.checked});return el('label',{},i,label)}
+function status(k,name){const cur=(S[k]||{})[name]||0;return el('div',{className:'row'},el('span',{className:'mut',textContent:'وضعیت:'}),...['#6b7280','#2563eb','#15803d'].map((c,n)=>[opts('status')[n]||['شروع نشده','در حال انجام','انجام شد'][n],c]).map(([t,c],n)=>{const b=el('button',{textContent:t});b.style.cssText='padding:4px 10px;font-size:.85rem;border:2px solid '+c+';background:'+(n===cur?c:'transparent')+';color:'+(n===cur?'#fff':'var(--ink)');b.setAttribute('aria-pressed',n===cur);b.onclick=()=>{save(k,{...S[k],[name]:n});render()};return b}))}
+let dur=5;
+const DEF={"task": ["جواب دادن به یک پیام عقب‌افتاده", "مرتب کردن میز", "۱۰ دقیقه مطالعه", "کار روی ایده‌ی این هفته", "پیاده‌روی کوتاه", "یک کار اداری یا مالی"], "step": ["فایل یا برنامه را باز می‌کنم", "وسایل را روی میز می‌گذارم", "فقط عنوان را می‌نویسم", "کفشم را می‌پوشم", "تایمر را می‌زنم"], "ifthen": ["اگر صبحانه‌ام تمام شد، آنگاه قدم اول را برمی‌دارم", "اگر پشت میز نشستم، آنگاه تایمر را می‌زنم", "اگر خواستم سراغ گوشی بروم، آنگاه اول دو دقیقه کار می‌کنم"], "stuck": ["نمی‌دانستم از کجا شروع کنم", "کار خیلی بزرگ بود", "حواسم پرت شد", "خسته یا کم‌خواب بودم", "ترس از خوب نشدن", "زمان را گم کردم"], "cat": ["کار", "درس", "سلامت", "مالی", "خانه", "خلاقیت"], "pri": ["الان", "بعداً", "شاید روزی"], "timer": ["2", "5", "10", "15", "25"], "status": ["شروع نشده", "در حال انجام", "انجام شد"]};
+const opts=n=>{const v=((S.cfg||{})[n]||'').split('\n').map(x=>x.trim()).filter(Boolean);return v.length?v:DEF[n]};
+function menu(first,list,pick){const s=el('select',{},el('option',{textContent:first,value:''}),...list.map(x=>el('option',{textContent:x,value:x})));s.onchange=()=>{if(s.value)pick(s.value)};return s}
+const preset=(k,name,list)=>menu('انتخاب از گزینه‌های آماده…',list,v=>{save(k,{...S[k],[name]:v});render()});
+const fmt=s=>[Math.floor(s/60),s%60].map(n=>n.toLocaleString('fa-IR',{minimumIntegerDigits:2})).join(':');
+function backup(){const out=el('textarea',{rows:4,readOnly:true,hidden:true});
+const show=()=>{out.value=JSON.stringify(S);out.hidden=false;out.select()};
+const down=el('button',{textContent:'دانلود فایل خروجی'});down.onclick=()=>{show();const a=el('a',{href:URL.createObjectURL(new Blob([out.value],{type:'application/json'})),download:'small-step-'+today.slice(4)+'.json'});document.body.append(a);a.click();a.remove()};
+const copy=el('button',{className:'q',textContent:'کپی متن خروجی'});copy.onclick=()=>{show();let ok=false;try{ok=document.execCommand('copy')}catch(e){}copy.textContent=ok?'کپی شد':'متن را دستی کپی کن'};
+const load=t=>{try{const x=JSON.parse(t);if(!x||typeof x!=='object'||Array.isArray(x))throw 0;S={...S,...x};cache();render();$('state').textContent='اطلاعات وارد شد.'}catch(e){$('state').textContent='این فایل خوانده نشد.'}};
+const file=el('input',{type:'file',accept:'.json,application/json'});file.onchange=()=>file.files[0]&&file.files[0].text().then(load);
+return box('خروجی و پشتیبان',el('div',{className:'row'},down,copy),out,el('label',{},'وارد کردن فایل پشتیبان',file))}
+const views={
+settings(){return[backup(),el('div',{className:'mut',textContent:'هر گزینه در یک خط. تغییرها خودکار ذخیره می‌شوند.'}),...Object.entries({task:'کارهای آماده',step:'قدم‌های کوچک',ifthen:'اگر… آنگاه',stuck:'دلایل گیر کردن',timer:'مدت‌های تایمر (دقیقه، با رقم انگلیسی)',cat:'دسته‌ها',pri:'اولویت‌ها',status:'نام سه وضعیت (به ترتیب)'}).map(([n,l])=>{const a=el('textarea',{rows:5,value:(S.cfg||{})[n]??DEF[n].join('\n')});a.oninput=()=>save('cfg',{...S.cfg,[n]:a.value});const r=el('button',{className:'q',textContent:'برگرداندن پیش‌فرض'});r.onclick=()=>{const c={...S.cfg};delete c[n];save('cfg',c);render()};return box(l,a,r)})]},
+today(){const t=el('div',{id:'time',textContent:fmt(left)});
+const go=el('button',{textContent:end?'توقف':'شروع'});
+go.onclick=()=>{if(end){end=0}else{if(!left)left=dur*60;end=Date.now()+left*1000}go.textContent=end?'توقف':'شروع'};
+const re=el('button',{className:'q',textContent:'از نو'});re.onclick=()=>{end=0;left=dur*60;render()};
+const days=Object.keys(S).filter(k=>k.startsWith('day-')&&S[k].done).length;
+return[el('div',{className:'mut',textContent:d.toLocaleDateString('fa-IR',{weekday:'long',month:'long',day:'numeric'})+' • روزهای انجام‌شده: '+days.toLocaleString('fa-IR')}),
+box('کار امروز (فقط یکی)',field(today,'yesterday','دیروز چه شد؟'),preset(today,'task',opts('task')),field(today,'task','کار امروز'),preset(today,'step',opts('step')),field(today,'step','کوچک‌ترین قدم'),preset(today,'ifthen',opts('ifthen')),field(today,'ifthen','اگر … (زمان یا مکان)، آنگاه … را شروع می‌کنم'),check(today,'done','قدم را برداشتم')),
+box('تایمر شروع',menu('مدت: '+dur.toLocaleString('fa-IR')+' دقیقه',opts('timer').map(n=>n+' دقیقه'),v=>{dur=parseInt(v);end=0;left=dur*60;render()}),t,el('div',{className:'row'},go,re)),
+box('پایه‌ها',check(today,'sleep','خواب کافی داشتم'),check(today,'move','کمی حرکت کردم'),check(today,'med','دارو طبق نسخه (اگر داری)')),
+box('مرور کوتاه',field(today,'went','چه چیزی خوب پیش رفت؟'),preset(today,'stuck',opts('stuck')),field(today,'stuck','کجا گیر کردم؟')),
+box('روز سخت؟',el('div',{textContent:'فقط یک کار: تایمر را بزن و دو دقیقه انجامش بده. توقف بعدش هم قبول است. چیزی را جبران نکن.'})),
+box('روزهای قبل',...Object.keys(S).filter(k=>k.startsWith('day-')&&k<today).sort().reverse().slice(0,30).map(k=>el('details',{},el('summary',{textContent:new Date(k.slice(4)+'T12:00').toLocaleDateString('fa-IR',{month:'long',day:'numeric'})+(S[k].done?' ✓':'')}),...[['yesterday','دیروز چه شد'],['task','کار'],['step','قدم'],['went','خوب پیش رفت'],['stuck','گیر کردم']].filter(f=>S[k][f[0]]).map(f=>el('div',{textContent:f[1]+': '+S[k][f[0]]})))))]},
+ideas(){const i=el('input',{placeholder:'ایده یا کاری که در ذهنت است'});
+const add=el('button',{textContent:'ثبت'});add.onclick=()=>{if(!i.value.trim())return;save('idea-'+Date.now(),{text:i.value.trim()});render()};
+const list=Object.keys(S).filter(k=>k.startsWith('idea-')).sort().reverse().sort((a,b)=>{const r=k=>{const i=opts('pri').indexOf(S[k].pri);return i<0?99:i};return r(a)-r(b)}).map(k=>{
+const pick=el('button',{className:S[k].pick?'':'q',textContent:S[k].pick?'انتخاب این هفته':'انتخاب'});
+pick.onclick=()=>{Object.keys(S).filter(x=>x.startsWith('idea-')&&(S[x].pick||x===k)).forEach(x=>save(x,{...S[x],pick:x===k}));render()};
+const del=el('button',{className:'q',textContent:'حذف'});del.onclick=()=>{if(del.textContent==='حذف'){del.textContent='مطمئنی؟';return}save(k,null);render()};
+return el('section',{},field(k,'text','ایده (قابل ویرایش)'),field(k,'step','کوچک‌ترین قدم'),status(k,'status'),menu(S[k].cat?'دسته: '+S[k].cat:'دسته…',opts('cat'),v=>{save(k,{...S[k],cat:v});render()}),menu(S[k].pri?'اولویت: '+S[k].pri:'اولویت…',opts('pri'),v=>{save(k,{...S[k],pri:v});render()}),el('div',{className:'row'},pick,del))});
+return[box('پارکینگ ایده‌ها',el('div',{className:'row'},i,add),el('div',{className:'mut',textContent:'ایده را اینجا بگذار و برگرد سر کارت. هر هفته فقط یکی را انتخاب کن.'})),...list]},
+plan(){return PLAN.map((p,n)=>{return box('هفته‌ی '+p[0]+': '+p[1],el('div',{textContent:p[2]}),status('plan','s'+n),field('plan','n'+n,'یادداشت'))})}
+};
+function render(){$('view').replaceChildren(...views[tab]());
+$('nav').replaceChildren(...[['today','امروز'],['ideas','ایده‌ها'],['plan','برنامه'],['settings','تنظیمات']].map(([k,l])=>{const b=el('button',{textContent:l,className:k===tab?'on':''});b.onclick=()=>{tab=k;render();scrollTo(0,0)};return b}))}
+setInterval(()=>{if(!end)return;left=Math.max(0,Math.round((end-Date.now())/1000));if(!left){end=0;render();$('state').textContent='زمان تمام شد. همین که شروع کردی مهم است.'}else if($('time'))$('time').textContent=fmt(left)},500);
+let ready=false;
+function open(msg){$('state').textContent=msg;if(!ready){ready=true;$('view').disabled=false}}
+render();
+let ok=true;try{localStorage.setItem('qk-test','1')}catch(e){ok=false}
+open(ok?'ذخیره روی همین دستگاه؛ هر هفته خروجی بگیر.':'این مرورگر ذخیره نمی‌کند؛ قبل از بستن خروجی بگیر.');
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
